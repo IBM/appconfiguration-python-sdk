@@ -18,6 +18,7 @@ This module provides methods that perform the logging operations.
 
 import enum
 import logging
+import re
 import sys
 
 
@@ -43,6 +44,13 @@ class Logger:
 
     __AppLogger = setup_custom_logger("appconfig_logger")
 
+    __BEARER_PATTERN = re.compile(r'(?i)(\bauthorization\b\s*[:=]\s*Bearer\s+)([^,\s]+)')
+    __SENSITIVE_PATTERN = re.compile(
+            r'(?i)(\bapi[_-]?key\b|\bpassword\b|\bpasswd\b|\bsecret\b|\btoken\b|\bauthorization\b)'
+            r'(\s*[:=]\s*|\s+)'
+            r'([^,\s]+)'
+        )
+
     class LoggerColors:
         """Logger Colors"""
         INFO = '\033[99m'
@@ -61,6 +69,14 @@ class Logger:
         DEBUG = 'DEBUG'
 
     @classmethod
+    def __sanitize_message(cls, message: str) -> str:
+        """Redact sensitive information from log messages."""
+        sanitized = str(message)
+        sanitized = cls.__BEARER_PATTERN.sub(r'\1***REDACTED***', sanitized)
+        sanitized = cls.__SENSITIVE_PATTERN.sub(r'\1\2***REDACTED***', sanitized)
+        return sanitized
+
+    @classmethod
     def set_debug(cls, value: bool):
         """Enable or disable the debug mode in Logger"""
         cls.__is_debug = value
@@ -71,34 +87,34 @@ class Logger:
         return cls.__is_debug
 
     @classmethod
+    def __log(cls, logger_method, color, message):
+        message = cls.__sanitize_message(str(message))
+        logger_method(color + message + cls.LoggerColors.END)
+
+    @classmethod
     def info(cls, message):
         """Log info message"""
-        message = str(message)
-        cls.__AppLogger.info(cls.LoggerColors.INFO + message + cls.LoggerColors.END)
+        cls.__log(cls.__AppLogger.info, cls.LoggerColors.INFO, message)
 
     @classmethod
     def error(cls, message):
         """Log error message"""
-        message = str(message)
-        cls.__AppLogger.error(cls.LoggerColors.ERROR + message + cls.LoggerColors.END)
+        cls.__log(cls.__AppLogger.error, cls.LoggerColors.ERROR, message)
 
     @classmethod
     def warning(cls, message):
         """Log warning message"""
-        message = str(message)
         if cls.__is_debug:
-            cls.__AppLogger.warning(cls.LoggerColors.WARNING + message + cls.LoggerColors.END)
+            cls.__log(cls.__AppLogger.warning, cls.LoggerColors.WARNING, message)
 
     @classmethod
     def success(cls, message):
         """Log success message"""
-        message = str(message)
         if cls.__is_debug:
-            cls.__AppLogger.info(cls.LoggerColors.SUCCESS + message + cls.LoggerColors.END)
+            cls.__log(cls.__AppLogger.info, cls.LoggerColors.SUCCESS, message)
 
     @classmethod
     def debug(cls, message):
         """Log debug message"""
-        message = str(message)
         if cls.__is_debug:
-            cls.__AppLogger.debug(cls.LoggerColors.DEBUG + message + cls.LoggerColors.END)
+            cls.__log(cls.__AppLogger.debug, cls.LoggerColors.DEBUG, message)
